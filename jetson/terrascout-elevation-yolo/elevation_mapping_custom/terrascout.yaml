@@ -1,0 +1,27 @@
+/elevation_mapping_node:
+  ros__parameters:
+
+    # TerraScout coordinate frames
+    map_frame: "odom"
+    base_frame: "base_link"
+    corrected_map_frame: "odom"
+
+    # LiDAR data from the PC through Zenoh
+    subscribers:
+      lidar:
+        topic_name: "/terrascout1/lidar_points_filtered"
+        data_type: "pointcloud"
+
+    #  periodically releases unused cached CuPy memory allocations if value is > 0.0
+    cupy_memory_pool_trim_interval_s: 10.0
+
+    # Elevation map published by the Jetson
+    publishers:
+      elevation_map:
+        layers:
+          - elevation
+          - variance
+          - traversability
+        basic_layers:
+          - elevation
+        fps: 5.0

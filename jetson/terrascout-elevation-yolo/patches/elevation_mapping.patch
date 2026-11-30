@@ -1,0 +1,32 @@
+diff --git a/elevation_mapping_cupy/elevation_mapping_cupy/elevation_mapping.py b/elevation_mapping_cupy/elevation_mapping_cupy/elevation_mapping.py
+index 1a4fbb7..ad06aae 100644
+--- a/elevation_mapping_cupy/elevation_mapping_cupy/elevation_mapping.py
++++ b/elevation_mapping_cupy/elevation_mapping_cupy/elevation_mapping.py
+@@ -15,6 +15,9 @@ from elevation_mapping_cupy.traversability_filter import (
+     get_filter_chainer,
+     get_filter_torch,
+ )
++
++from elevation_mapping_cupy.traversability_filter_cupy import get_filter_cupy
++
+ from elevation_mapping_cupy.parameter import Parameter
+ 
+ from elevation_mapping_cupy.kernels import (
+@@ -147,9 +150,15 @@ class ElevationMap:
+         param.load_weights(param.weight_file)
+ 
+         if param.use_chainer:
+-            self.traversability_filter = get_filter_chainer(param.w1, param.w2, param.w3, param.w_out)
++            self.traversability_filter = get_filter_chainer(
++                param.w1, param.w2, param.w3, param.w_out
++            )
+         else:
+-            self.traversability_filter = get_filter_torch(param.w1, param.w2, param.w3, param.w_out)
++            # CuPy backend for Jetson Orin Nano
++            self.traversability_filter = get_filter_cupy(
++                param.w1, param.w2, param.w3, param.w_out
++            )
++
+         self.untraversable_polygon = xp.zeros((1, 2))
+ 
+         # Plugins

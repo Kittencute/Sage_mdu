@@ -1,0 +1,22 @@
+# Local environment configurations
+.env*
+!.env.perception.example
+!.env.perception-physical.example
+
+# Python
+__pycache__/
+*.pyc
+
+# ROS 2 generated files
+ros2_ws/build/
+ros2_ws/install/
+ros2_ws/log/
+
+# Detection logs and recordings
+perception-logs/
+recordings/
+*.log
+*.jsonl
+
+# YOLO model weights
+*.pt

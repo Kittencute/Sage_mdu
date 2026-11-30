@@ -1,0 +1,13 @@
+# Add perception dependencies without modifying the working mapping image.
+FROM jetson-jazzy-elevation:dev
+
+USER root
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ros-jazzy-vision-msgs \
+    ros-jazzy-depthai-ros-v3 \
+    udev \
+    libusb-1.0-0 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace/ros2_ws
