@@ -230,17 +230,42 @@ def distributed_simulation_boundary(
         )
 
     if deployment == "physical-jetson-nuc":
-        # Reuse the working simulation/Jetson contract, but do not send the
-        # simulated clock or advertise an OAK-D RGB topic the physical NUC
-        # does not currently publish. The Jetson camera source needs a
-        # separate hardware-specific decision before enabling YOLO inference.
+        # Physical deployment: the OAK-D Pro is connected directly to
+        # the Jetson via USB. Import camera data and YOLO detections
+        # from the Jetson while keeping simulated clock data excluded.
         sim_boundary = distributed_simulation_boundary(namespace, robot_class, "elevation-pc")
         excluded = {CLOCK_TOPIC, f"/{namespace}/oakd/rgb/image_raw"}
         return Boundary(
             exports=tuple(
                 entry for entry in sim_boundary.exports if entry.topic not in excluded
             ),
-            imports=sim_boundary.imports,
+            imports=(
+                *sim_boundary.imports,
+
+                # Physical OAK-D Pro point cloud from Jetson
+                BoundaryEntry(
+                    f"/{namespace}/oakd/rgbd/points",
+                    "sensor_msgs/msg/PointCloud2",
+                    None,
+                    None,
+                ),
+
+                # Physical OAK-D Pro camera calibration
+                BoundaryEntry(
+                    f"/{namespace}/oakd/rgb/camera_info",
+                    "sensor_msgs/msg/CameraInfo",
+                    None,
+                    None,
+                ),
+
+                # Physical OAK-D Pro RGB images
+                BoundaryEntry(
+                    f"/{namespace}/oakd/rgb/image_raw",
+                    "sensor_msgs/msg/Image",
+                    None,
+                    None,
+                ),
+            ),
         )
 
     return Boundary(

@@ -967,6 +967,14 @@ def perception_processes(unit: UnitContext, after: list[str]) -> list[Process]:
             executable="object_localization_node.py",
             node_name="object_localization",
             namespace=unit.namespace,
+            param_values={
+                "physical_oakd_optical_frame": unit.mode == PHYSICAL,
+            },
+            remaps=(
+                {"oakd/points": "oakd/rgbd/points"}
+                if unit.mode == PHYSICAL
+                else {}
+            ),
             after=object_localization_after,
             ready=NodeProbe(f"/{unit.namespace}/object_localization"),
             output="log",

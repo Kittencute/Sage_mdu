@@ -20,6 +20,8 @@ LIDAR = f"/{NS}/lidar_points_filtered"
 TF = f"/{NS}/tf"
 TF_STATIC = f"/{NS}/tf_static"
 RGB = f"/{NS}/oakd/rgb/image_raw"
+CAMERA_INFO = f"/{NS}/oakd/rgb/camera_info"
+POINTS = f"/{NS}/oakd/rgbd/points"
 GRID = "/elevation_mapping_node/elevation_map"
 DETECTIONS = f"/{NS}/oakd/detections_2d"
 DETECTIONS_IMAGE = f"/{NS}/oakd/detections_image"
@@ -29,11 +31,17 @@ def test_physical_boundary_reuses_jetson_contract_without_simulated_inputs():
     sim = distributed_simulation_boundary(NS, TERRASCOUT, "elevation-pc")
     physical = distributed_simulation_boundary(NS, TERRASCOUT, "physical-jetson-nuc")
 
-    # All Jetson->NUC topics and their ROS message types match the
-    # previously working simulation deployment.
-    assert physical.imports == sim.imports
+    # Preserve the existing simulation imports.
+    assert physical.imports[:len(sim.imports)] == sim.imports
+
+    # Physical deployment additionally imports the OAK-D camera data.
     assert {entry.topic for entry in physical.imports} == {
-        GRID, DETECTIONS, DETECTIONS_IMAGE,
+        GRID,
+        DETECTIONS,
+        DETECTIONS_IMAGE,
+        POINTS,
+        CAMERA_INFO,
+        RGB,
     }
     # The physical robot uses wall time; the physical NUC currently has no
     # producer for the simulation OAK-D RGB image stream.
@@ -72,6 +80,9 @@ def test_physical_boundary_is_in_rendered_description_and_zenoh_acl(tmp_path, mo
     assert imported[GRID] == "grid_map_msgs/msg/GridMap"
     assert imported[DETECTIONS] == "vision_msgs/msg/Detection2DArray"
     assert imported[DETECTIONS_IMAGE] == "sensor_msgs/msg/Image"
+    assert imported[POINTS] == "sensor_msgs/msg/PointCloud2"
+    assert imported[CAMERA_INFO] == "sensor_msgs/msg/CameraInfo"
+    assert imported[RGB] == "sensor_msgs/msg/Image"
     assert CLOCK_TOPIC not in exported
     assert RGB not in exported
 
@@ -80,7 +91,14 @@ def test_physical_boundary_is_in_rendered_description_and_zenoh_acl(tmp_path, mo
     domain = Instance(1).domain_id
     for topic in (LIDAR, TF, TF_STATIC):
         assert data_key(domain, topic) in rules["boundary_export_egress"]["key_exprs"]
-    for topic in (GRID, DETECTIONS, DETECTIONS_IMAGE):
+    for topic in (
+        GRID,
+        DETECTIONS,
+        DETECTIONS_IMAGE,
+        POINTS,
+        CAMERA_INFO,
+        RGB,
+    ):
         assert data_key(domain, topic) in rules["boundary_import_ingress"]["key_exprs"]
 
     # Declaring the Jetson detection import makes physical perception use

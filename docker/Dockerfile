@@ -36,6 +36,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     "ros-${ROS_DISTRO}-grid-map-msgs" \
     "ros-${ROS_DISTRO}-grid-map-core" \
     "ros-${ROS_DISTRO}-grid-map-ros" \
+    "ros-${ROS_DISTRO}-vision-msgs" \
     "ros-${ROS_DISTRO}-xacro" \
     "ros-${ROS_DISTRO}-rmw-zenoh-cpp" \
     "ros-${ROS_DISTRO}-foxglove-bridge" \

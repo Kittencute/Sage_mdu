@@ -133,14 +133,19 @@ def _common(session: bool) -> dict[str, Any]:
     return document
 
 
+def _local_fleet_router(unit: UnitContext) -> bool:
+    # The physical NUC has a local fleet router even though it is not a station.
+    return unit.on_fleet_host or unit.deployment == "physical-jetson-nuc"
+
+
 def _internal_subjects(unit: UnitContext) -> list[dict[str, Any]]:
-    if unit.on_fleet_host:
+    if _local_fleet_router(unit):
         return [{"id": "internal", "link_protocols": ["tcp"], "interfaces": [LOOPBACK_INTERFACE]}]
     return [{"id": "internal", "interfaces": [LOOPBACK_INTERFACE]}]
 
 
 def _boundary_subjects(unit: UnitContext) -> list[dict[str, Any]]:
-    if unit.on_fleet_host:
+    if _local_fleet_router(unit):
         return [{"id": "boundary", "link_protocols": [BOUNDARY_LINK_PROTOCOL]}]
     assert unit.topology is not None
     interface = unit.topology.uplink_interface
@@ -324,7 +329,7 @@ def _downsampling(unit: UnitContext) -> list[dict[str, Any]]:
     if not rules or not boundary:
         return []
     block: dict[str, Any] = {"id": "boundary_egress"}
-    if unit.on_fleet_host:
+    if _local_fleet_router(unit):
         block["link_protocols"] = [BOUNDARY_LINK_PROTOCOL]
     else:
         assert unit.topology is not None
@@ -336,7 +341,7 @@ def _downsampling(unit: UnitContext) -> list[dict[str, Any]]:
 
 
 def unit_router(unit: UnitContext) -> dict[str, Any]:
-    if unit.on_fleet_host:
+    if _local_fleet_router(unit):
         uplink = f"unixsock-stream/{FLEET_SOCKET_PATH}"
     else:
         assert unit.topology is not None
@@ -368,6 +373,9 @@ def unit_session(unit: UnitContext) -> dict[str, Any]:
 def fleet_router_address(fleet: Fleet) -> str:
     if fleet.mode == SIMULATION:
         return fleet.topology.uplink_address if fleet.topology is not None else LOOPBACK_ADDRESS
+    if fleet.deployment == "physical-jetson-nuc":
+        assert fleet.topology is not None
+        return fleet.topology.uplink_address
     assert fleet.station is not None
     return site_value(fleet.site, fleet.station.id, UPLINK_ADDRESS_KEY)
 

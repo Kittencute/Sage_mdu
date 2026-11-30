@@ -244,12 +244,13 @@ def _mosquitto_service(fleet: Fleet) -> dict[str, Any]:
 
 def compose(fleet: Fleet, units: list[UnitContext], instance: Instance) -> dict[str, Any]:
     fleet_host = any(unit.on_fleet_host for unit in units)
+    standalone_router = fleet.deployment == "physical-jetson-nuc"
     has_world = any(unit.kind == WORLD for unit in units)
     services: dict[str, Any] = {}
-    if fleet_host:
+    if fleet_host or standalone_router:
         services[FLEET_ROUTER_SERVICE] = _router_service(fleet.mode)
     for unit in units:
-        dependencies = [FLEET_ROUTER_SERVICE] if fleet_host else []
+        dependencies = [FLEET_ROUTER_SERVICE] if fleet_host or standalone_router else []
         if has_world and unit.kind != WORLD:
             dependencies.append(WORLD_UNIT_ID)
         services[unit.service] = _unit_service(unit, dependencies)

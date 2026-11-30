@@ -304,7 +304,10 @@ def render_fleet(fleet: Fleet, instance: Instance, out_dir: Path) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     write_yaml(out_dir / FLEET_SUMMARY_FILE, fleet_summary(fleet, units, instance))
     write_yaml(out_dir / COMPOSE_FILE, compose(fleet, units, instance))
-    if any(unit.on_fleet_host for unit in units):
+    if (
+        any(unit.on_fleet_host for unit in units)
+        or fleet.deployment == "physical-jetson-nuc"
+    ):
         write_json(
             out_dir / FLEET_ROUTER_CONFIG_FILE, fleet_router(instance, fleet_router_address(fleet))
         )

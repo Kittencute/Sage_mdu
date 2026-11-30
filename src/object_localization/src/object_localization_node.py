@@ -15,6 +15,7 @@ from message_filters import Subscriber, ApproximateTimeSynchronizer
 from nav_msgs.msg import Odometry
 from image_geometry import PinholeCameraModel
 from scipy.spatial.transform import Rotation, Slerp
+from fleet_common.params import declare
 
 from simRealDepth import simRealDepth
 
@@ -39,7 +40,7 @@ minPublishRange = 1
 class EnemyReader(Node):
     def __init__(self):
         super().__init__('enemy_reader')
-
+        self.physical_oakd_optical_frame = declare(self,'physical_oakd_optical_frame',rclpy.Parameter.Type.BOOL,'Convert physical OAK-D optical coordinates to robot forward-left-up coordinates',default=False,)
         #Patameters:
         self.mad_multiplier = 3.5
         self.min_depth_tolerance = 0.05
@@ -250,13 +251,29 @@ class EnemyReader(Node):
             skip_nans=False,
         ).reshape(cloud_msg.height, cloud_msg.width, 3)
 
-        if ownPointCloudNoise:
-            points = simRealDepth(points)
 
-        #TODO, CALIBRATE
-        #Inverse formula, to retain the old depth Z, from the noise depth Z'
-        #Z = Z' / (1 − 0.00414·Z') # Taken from parameters in: simRealDepth.py
-        points[:, :, 0] = points[:, :, 0] / (1 - 0.00414 * points[:, :, 0])
+        if self.physical_oakd_optical_frame:
+            # ROS optical coordinates (right, down, forward)
+            # Convert to (forward, left, up).
+            # Assumes the physical camera faces forward.
+            points = np.stack(
+                (
+                    points[:, :, 2],
+                    -points[:, :, 0],
+                    -points[:, :, 1],
+                ),
+                axis=-1,
+            )
+
+        else:
+            # Preserve the existing simulation behavior.
+            if ownPointCloudNoise:
+                points = simRealDepth(points)
+
+            # Existing simulated depth correction.
+            points[:, :, 0] = points[:, :, 0] / (
+                1 - 0.00414 * points[:, :, 0]
+            )
 
 
         #get image seen by YOLO

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -256,16 +257,25 @@ class PhysicalTarget:
 
     def fleet(self, name: str) -> Fleet:
         site = read_site(self.id)
-        station_site = read_site(STATION_UNIT_ID)
+        if self.deployment == "physical-jetson-nuc":
+            # New target only: NUC hosts the router; no external station required.
+            # Bind address is supplied at render time for the current network.
+            topology = Topology(
+                os.environ.get("SAGE_PHYSICAL_ROUTER_ADDRESS", "").strip() or "127.0.0.1",
+                site_value(site, self.id, "uplink_interface"),
+            )
+        else:
+            station_site = read_site(STATION_UNIT_ID)
+            topology = Topology(
+                site_value(station_site, STATION_UNIT_ID, UPLINK_ADDRESS_KEY),
+                site_value(site, self.id, "uplink_interface"),
+            )
         return Fleet(
             name=name,
             mode=PHYSICAL,
             simulation=None,
             features=self.features,
-            topology=Topology(
-                site_value(station_site, STATION_UNIT_ID, UPLINK_ADDRESS_KEY),
-                site_value(site, self.id, "uplink_interface"),
-            ),
+            topology=topology,
             groups=MappingProxyType({"self": RobotGroup(self.robot_class, 1, id_override=self.id)}),
             station=None,
             site=site,
