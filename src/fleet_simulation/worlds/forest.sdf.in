@@ -251,8 +251,7 @@
       <include><name>pine_large_12</name><uri>model://pine_tree</uri><pose>25.500000 -19.550000 2.059970 0 0 0.000000</pose></include>
       <include><name>oak_o18</name><uri>model://oak_tree</uri><pose>30.600000 -9.350000 2.324870 0 0 0.000000</pose></include>
 
-      <!-- 20 friendly and 20 enemy perception targets; positions/yaw use TARGET_SEED. -->
-      <include><name>apache_friend_1</name><uri>model://apache_friend</uri><pose>-32.106519 13.991317 2.238419 0 0 1.539600</pose></include>
+      <!-- Friendly/enemy perception targets; one friendly slot is an enemy test sign near spawn. -->
       <include><name>apache_friend_2</name><uri>model://apache_friend</uri><pose>-14.508267 29.051825 3.309821 0 0 2.447290</pose></include>
       <include><name>apache_friend_3</name><uri>model://apache_friend</uri><pose>40.514384 -32.264681 2.852718 0 0 -1.785740</pose></include>
       <include><name>apache_friend_4</name><uri>model://apache_friend</uri><pose>15.278480 -20.169723 1.907292 0 0 0.943521</pose></include>
@@ -272,7 +271,7 @@
       <include><name>apache_friend_18</name><uri>model://apache_friend</uri><pose>23.124066 4.848306 3.185812 0 0 -1.462732</pose></include>
       <include><name>apache_friend_19</name><uri>model://apache_friend</uri><pose>12.150326 -12.785568 1.599196 0 0 2.604105</pose></include>
       <include><name>apache_friend_20</name><uri>model://apache_friend</uri><pose>-3.002909 17.563922 3.193229 0 0 -1.138626</pose></include>
-      <include><name>ka52_enemy_1</name><uri>model://ka52_enemy</uri><pose>-49.819765 29.403106 3.331275 0 0 0.539660</pose></include>
+      <include><name>ka52_enemy_1</name><uri>model://ka52_enemy</uri><pose>5.000000 0.000000 3.494053 0 0 3.141593</pose></include>
       <include><name>ka52_enemy_2</name><uri>model://ka52_enemy</uri><pose>-0.004498 -40.655407 1.690257 0 0 -1.641515</pose></include>
       <include><name>ka52_enemy_3</name><uri>model://ka52_enemy</uri><pose>40.470407 48.973617 2.936085 0 0 1.055449</pose></include>
       <include><name>ka52_enemy_4</name><uri>model://ka52_enemy</uri><pose>-44.126478 -14.176878 2.379394 0 0 -2.339504</pose></include>

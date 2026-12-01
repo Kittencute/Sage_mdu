@@ -29,6 +29,7 @@ COMPOSE_PROJECT := sage$(SAGE_INSTANCE)
 DC := docker compose -p $(COMPOSE_PROJECT)
 DC_RENDER := docker compose -f $(RENDER_DIR)/compose.yaml --project-directory $(CURDIR)/docker -p $(COMPOSE_PROJECT)
 WORKSPACE_DIRS := build install log .ccache
+MODE_WORKSPACE_CACHE := .sage/mode-workspaces
 
 define compose_environment
 image=$$(python3 -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["image"])' $(RENDER_DIR)/fleet.yaml) \
@@ -159,9 +160,32 @@ build:
 		$(MAKE) --no-print-directory _build-mode TARGET="$(TARGET)" MODE="$$mode"
 
 _build-mode:
-	@built=$$(cat install/.sage-mode 2>/dev/null || true); \
-	[ -z "$$built" ] || [ "$$built" = "$(MODE)" ] \
-		|| { echo "build failed: operation: build the workspace for $(MODE); cause: build/ and install/ hold a $$built build; run make clean" >&2; exit 1; }
+	@set -e; \
+	cache="$(MODE_WORKSPACE_CACHE)"; \
+	built=$$(cat install/.sage-mode 2>/dev/null || true); \
+	if [ -n "$$built" ] && [ "$$built" != "$(MODE)" ]; then \
+		echo "Switching generated workspace from $$built to $(MODE); preserving the inactive build"; \
+		mkdir -p "$$cache/$$built"; \
+		for dir in build install log; do \
+			if [ -e "$$dir" ]; then \
+				if [ -e "$$cache/$$built/$$dir" ]; then \
+					echo "build failed: cannot preserve $$built workspace: $$cache/$$built/$$dir already exists" >&2; exit 1; \
+				fi; \
+				mv "$$dir" "$$cache/$$built/$$dir"; \
+			fi; \
+		done; \
+	fi; \
+	if [ -d "$$cache/$(MODE)/build" ] || [ -d "$$cache/$(MODE)/install" ] || [ -d "$$cache/$(MODE)/log" ]; then \
+		echo "Restoring preserved $(MODE) workspace"; \
+		for dir in build install log; do \
+			if [ -e "$$cache/$(MODE)/$$dir" ]; then \
+				if [ -e "$$dir" ]; then echo "build failed: cannot restore $(MODE) workspace: $$dir already exists" >&2; exit 1; fi; \
+				mv "$$cache/$(MODE)/$$dir" "$$dir"; \
+			fi; \
+		done; \
+	fi; \
+	mkdir -p build install log; \
+	echo "$(MODE)" > install/.sage-mode
 	@echo "[1/3] Building $(BUILD_IMAGE):latest from docker/Dockerfile target $(MODE)"
 	@$(call build_image,$(MODE),$(BUILD_IMAGE),build)
 	@mkdir -p $(WORKSPACE_DIRS)
@@ -295,10 +319,10 @@ logs:
 	@$(DC) logs -f
 
 clean:
-	@echo "Removing the containers, the images and workspace output make build creates, and the render and run links make up creates"
+	@echo "Removing containers, images, active and cached build outputs, and render/run links; archived runs are kept"
 	@$(DC) down --volumes --remove-orphans
 	@images=$$(docker image ls --format '{{.Repository}}:{{.Tag}}' $(foreach image,$(IMAGES),--filter reference=$(image))); \
 	[ -z "$$images" ] || docker image rm $$images \
 		|| { echo "clean failed: operation: remove images $(IMAGES); cause: reported above" >&2; exit 1; }
-	@rm -rf $(WORKSPACE_DIRS) $(PX4_DIR)/build .sage/render .sage/run
+	@rm -rf $(WORKSPACE_DIRS) $(PX4_DIR)/build .sage/render .sage/run $(MODE_WORKSPACE_CACHE)
 	@echo "Clean complete. Third-party sources in $(THIRD_PARTY_DIR) and run records in runs/ are kept. Run 'make build' to rebuild."

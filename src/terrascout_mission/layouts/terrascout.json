@@ -181,6 +181,9 @@
         "/<robot_namespace>/mission_waypoint_markers": {
           "visible": true
         },
+        "/<robot_namespace>/tracked_objects": {
+          "visible": true
+        },
         "/<robot_namespace>/map": {
           "visible": true
         },
@@ -311,6 +314,12 @@
           "visible": true
         },
         "/<robot_namespace>/friendly_detections_geo": {
+          "visible": true
+        },
+        "/<robot_namespace>/enemy_detections_geo": {
+          "visible": true
+        },
+        "/<robot_namespace>/enemies": {
           "visible": true
         }
       },

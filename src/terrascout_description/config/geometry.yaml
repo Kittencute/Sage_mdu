@@ -1,6 +1,6 @@
 base_height: 0.33 # Midle point of central chassi 0.34
 outline:
-  length: 0.93
+  length: 0.98
   width: 0.97
 body:
   length: 0.6 # Length of what?

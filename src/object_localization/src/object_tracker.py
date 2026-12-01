@@ -127,18 +127,18 @@ class ObjectTracker:
     ):
         self.tracks = []
         self.next_id = 1
-        self.min_observations = 5
-        self.initial_std = 0.5
-        self.measurement_std = 0.20
-        self.process_std_per_sqrt_second = 0.01
-        self.chi2_gate_3d = 7.815   # 95% chi-square, 3 degrees of freedom
-        self.max_physical_distance = 2.0
-        self.confirmation_score = 4.0
-        self.max_expected_misses = 4
-        self.min_miss_interval = 1.0
-        self.min_visible_distance = 0.8
-        self.max_visible_distance = 6.0
-        self.frame_margin = 0.12
+        self.min_observations = min_observations
+        self.initial_std = initial_std
+        self.measurement_std = measurement_std
+        self.process_std_per_sqrt_second = process_std_per_sqrt_second
+        self.chi2_gate_3d = chi2_gate_3d
+        self.max_physical_distance = max_physical_distance
+        self.confirmation_score = confirmation_score
+        self.max_expected_misses = max_expected_misses
+        self.min_miss_interval = min_miss_interval
+        self.min_visible_distance = min_visible_distance
+        self.max_visible_distance = max_visible_distance
+        self.frame_margin = frame_margin
         self.new_track_cost = 7.815
         self.missed_track_cost = 7.815
 

@@ -40,7 +40,7 @@ MISSION_STATUS = {
 COMMAND_STATUS = {
     0: "WAITING", 1: "RUNNING", 2: "PAUSED", 3: "FINISHED", 4: "FAILED", 5: "ABORTED"
 }
-DEFAULT_FOOTPRINT = ((0.465, 0.35), (0.465, -0.35), (-0.465, -0.35), (-0.465, 0.35))
+DEFAULT_FOOTPRINT = ((0.49, 0.485), (0.49, -0.485), (-0.49, -0.485), (-0.49, 0.485))
 SWEDISH_TIMEZONE = ZoneInfo("Europe/Stockholm")
 DETECTION_CLASSES = {
     "apache friendly": "friendly",
@@ -170,8 +170,15 @@ def read_sdf_targets(world_path: Path):
     return targets
 
 
-def read_recorded_tracks(bag: Path, topic: str, start_ns: int, end_ns: int):
-    """Keep the last recorded localized position for each track ID in the window."""
+def read_recorded_tracks(
+    bag: Path,
+    topic: str,
+    start_ns: int,
+    end_ns: int,
+    *,
+    preserve_status_history: bool = False,
+):
+    """Keep each track's latest localized position, optionally per status."""
     reader = rosbag2_py.SequentialReader()
     reader.open(rosbag2_py.StorageOptions(uri=str(bag), storage_id="mcap"),
                 rosbag2_py.ConverterOptions("", ""))
@@ -194,7 +201,8 @@ def read_recorded_tracks(bag: Path, topic: str, start_ns: int, end_ns: int):
             position = np.array([obj.x, obj.y, obj.z], dtype=float)
             if category is None or not np.isfinite(position).all():
                 continue
-            latest[int(obj.id)] = {
+            key = (int(obj.id), bool(obj.confirmed)) if preserve_status_history else int(obj.id)
+            latest[key] = {
                 "id": int(obj.id), "class": category,
                 "class_id": str(obj.class_id),
                 "x": float(obj.x), "y": float(obj.y), "z": float(obj.z),
@@ -255,16 +263,17 @@ def evaluate_sdf_detections(targets, tracks, match_distance_m: float = 5.0):
     return results
 
 
-def save_detection_accuracy_plot(evaluation, path: Path):
-    """Plot archived SDF positions, recorded tracks, and matched position errors."""
+def save_detection_accuracy_plot(evaluation, path: Path, plot_tracks=None):
+    """Plot archived SDF positions, tracks, and matched position errors."""
     if plt is None:
         return False
     fig, axis = plt.subplots(figsize=(10, 8))
+    plotted_tracks = evaluation["tracks"] if plot_tracks is None else plot_tracks
     class_colors = {"friendly": "#00a83b", "enemy": "#e00000"}
     for category, label in (("friendly", "Apache friendly"), ("enemy", "Ka-52 enemy")):
         class_color = class_colors[category]
         targets = [item for item in evaluation["targets"] if item["class"] == category]
-        tracks = [item for item in evaluation["tracks"] if item["class"] == category]
+        tracks = [item for item in plotted_tracks if item["class"] == category]
         if targets:
             axis.scatter([item["x"] for item in targets], [item["y"] for item in targets],
                          marker="s", s=110, linewidths=1.2, facecolors=class_color,
@@ -289,10 +298,12 @@ def save_detection_accuracy_plot(evaluation, path: Path):
                          label=f"{label} tentative track")
         for match in evaluation["classes"][category]["matches"]:
             target = next(item for item in targets if item["name"] == match["target"])
-            track = next(item for item in tracks if item["id"] == match["track_id"])
+            track = next(
+                item for item in evaluation["tracks"] if item["id"] == match["track_id"]
+            )
             axis.plot([target["x"], track["x"]], [target["y"], track["y"]],
                       color="#6b7280", alpha=0.55, linewidth=0.6)
-    axis.set(title="Tracks vs archived forest SDF targets",
+    axis.set(title="Full-recording track history vs archived forest SDF targets",
              xlabel="East / X [m]", ylabel="North / Y [m]")
     axis.axis("equal")
     axis.grid(True, alpha=0.3)
@@ -1058,6 +1069,11 @@ def render_readable_report(report):
             "unmatched SDF targets as false negatives or calculate recall/F1. Unmatched tracks are "
             "unmatched candidates, not verified false positives."
         )
+        lines.append(
+            "The PNG shows the full recording and preserves a separate latest marker for each "
+            "track ID/status, so tentative observations remain visible even if the track later "
+            "becomes confirmed or appears outside the mission-state interval."
+        )
         lines.extend(["", "| Class | SDF targets in map (context only) | Tracks (all statuses) | Matched tracks | Unmatched tracks | Track match rate* | Confirmed / tentative matches | Confirmed share of matches** | Mean error | Median error | RMSE | Max error |",
               "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"])
         for category, label in (("friendly", "Apache friendly"), ("enemy", "Ka-52 enemy")):
@@ -1235,7 +1251,7 @@ def main():
     parser.add_argument("--map-yaw-offset-deg", type=float, default=0.0)
     parser.add_argument(
         "--footprint", type=json.loads, default=DEFAULT_FOOTPRINT,
-        help='JSON polygon in base_footprint metres, default matches Nav2: [[0.465,0.35],[0.465,-0.35],[-0.465,-0.35],[-0.465,0.35]]',
+        help='JSON polygon in base_footprint metres, default matches Nav2: [[0.49,0.485],[0.49,-0.485],[-0.49,-0.485],[-0.49,0.485]]',
     )
     args = parser.parse_args()
     if args.out_dir is not None and not args.out_dir.strip():
@@ -1349,12 +1365,20 @@ def main():
                 "reason": f"Tracked-object topic {args.tracked_objects_topic!r} is missing or has an unsupported type.",
             }
         else:
+            plot_tracks = read_recorded_tracks(
+                args.bag, args.tracked_objects_topic, 0, 2**63 - 1,
+                preserve_status_history=True,
+            )
             simulation_detection_accuracy = {
                 "status": "available", "world_file": str(world_path),
+                "plot_track_scope": "entire recording; latest position retained separately for each track status",
                 **evaluate_sdf_detections(targets, tracks, args.detection_match_distance_m),
             }
             plot_path = args.out_dir / "detection_accuracy.png"
-            if save_detection_accuracy_plot(simulation_detection_accuracy, plot_path):
+            if save_detection_accuracy_plot(
+                simulation_detection_accuracy, plot_path,
+                plot_tracks=plot_tracks if plot_tracks is not None else tracks,
+            ):
                 simulation_detection_accuracy["plot"] = plot_path.name
     motion_summary, available_metrics, missing_metrics = summarize_motion(
         mission_metrics, args.odom_topic, args.cmd_vel_topic, args.teleop_topic, args.safety_topic

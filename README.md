@@ -51,6 +51,16 @@ Follow the start/stop sequence in [LOCAL_SETUP.md](LOCAL_SETUP.md#primary-simula
 
 In [Foxglove](https://foxglove.dev), choose **Open connection → Foxglove WebSocket**, enter the TerraScout address (normally `ws://127.0.0.1:8765` for local instance 1), and import the matching generated layout from `.sage/render/<target>.<instance>/layouts/`. Use the connection address and layout generated for the target you actually started; other unit ports can vary with instance and fleet composition.
 
+For the local `sim` target, the default connections are:
+
+| Unit | Foxglove WebSocket | Layouts |
+| --- | --- | --- |
+| TerraScout | `ws://127.0.0.1:8765` | `.sage/render/sim.1/layouts/` |
+| AeroScout | `ws://127.0.0.1:8766` | `.sage/render/sim.1/layouts/` |
+| Station | `ws://127.0.0.1:8767` | `.sage/render/sim.1/layouts/` |
+
+In Foxglove, choose **Open connection → Foxglove WebSocket**, enter the unit's URL, then import that unit's layout from the generated layouts directory. For other targets or SAGE instances, use the matching `.sage/render/<target>.<instance>/layouts/` directory and the addresses rendered for that deployment.
+
 ### Open a shell in a unit
 
 ```sh

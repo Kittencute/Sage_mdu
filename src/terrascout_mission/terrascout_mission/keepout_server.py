@@ -102,8 +102,28 @@ class KeepoutServer(Node):
             0.05,
             1.0,
         )
+        self._enemy_zone_x_length = declare(
+            self,
+            "enemy_zone_x_length",
+            Parameter.Type.DOUBLE,
+            "Length of automatically generated enemy keepout zones along map x, in meters",
+            0.1,
+            50.0,
+            default=4.0,
+        )
+        self._enemy_zone_y_length = declare(
+            self,
+            "enemy_zone_y_length",
+            Parameter.Type.DOUBLE,
+            "Length of automatically generated enemy keepout zones along map y, in meters",
+            0.1,
+            50.0,
+            default=4.0,
+        )
         self._datum: NavSatFix | None = None
         self._zones: dict[str, KeepoutZone] = {}
+        self._enemy_zones: dict[str, KeepoutZone] = {}
+        self._zone_obstacle_points: list[tuple[float, float, float]] = []
         self._cached_obstacle_cloud: PointCloud2 | None = None
         # All configured zones are active together; retained active_label snapshots
         # are accepted for backward compatibility only.
@@ -114,6 +134,9 @@ class KeepoutServer(Node):
         self._obstacle_pub = self.create_publisher(PointCloud2, self._obstacle_topic, latched_qos())
         self._marker_pub = self.create_publisher(Marker, self._marker_topic, latched_qos())
         self._geojson_pub = self.create_publisher(GeoJSON, "keepout_zones_geo", latched_qos())
+        self._enemy_geojson_pub = self.create_publisher(
+            GeoJSON, "enemy_detections_geo", latched_qos()
+        )
         self._friendly_geojson_pub = self.create_publisher(
             GeoJSON, "friendly_detections_geo", latched_qos()
         )
@@ -249,7 +272,7 @@ class KeepoutServer(Node):
         self.get_logger().info(f"restored {len(self._zones)} keepout zones")
 
     def _on_get_keepout_zone(self, request, response):
-        zone = self._zones.get(request.label)
+        zone = self._all_zones().get(request.label)
         if zone is None:
             response.found = False
             response.reason = f"zone '{request.label}' not found"
@@ -266,7 +289,7 @@ class KeepoutServer(Node):
         return response
 
     def _on_list_keepout_zones(self, request, response):
-        for label, zone in sorted(self._zones.items()):
+        for label, zone in sorted(self._all_zones().items()):
             response.labels.append(label)
             response.latitudes.append(zone.latitude)
             response.longitudes.append(zone.longitude)
@@ -279,11 +302,17 @@ class KeepoutServer(Node):
     def _republish_active_zone(self) -> None:
         points = []
         self._marker_pub.publish(self._marker(action=Marker.DELETEALL))
-        for marker_id, zone in enumerate(sorted(self._zones.values(), key=lambda item: item.label)):
+        for marker_id, zone in enumerate(sorted(self._all_zones().values(), key=lambda item: item.label)):
             points.extend(zone.points)
             self._marker_pub.publish(
-                self._marker(zone=zone, label=zone.label, marker_id=marker_id)
+                self._marker(
+                    zone=zone,
+                    label=zone.label,
+                    marker_id=marker_id,
+                    color=(0.95, 0.12, 0.12) if zone.label.startswith("enemy_") else None,
+                )
             )
+        self._zone_obstacle_points = points
         self._cached_obstacle_cloud = self._pointcloud(points)
         self._publish_cached_obstacles()
         self._publish_keepout_geojson()
@@ -291,7 +320,8 @@ class KeepoutServer(Node):
     def _publish_keepout_geojson(self) -> None:
         features = []
         if self._datum is not None:
-            for zone in sorted(self._zones.values(), key=lambda item: item.label):
+            for zone in sorted(self._all_zones().values(), key=lambda item: item.label):
+                color = "#ef4444" if zone.label.startswith("enemy_") else "#8b2be2"
                 ring = []
                 for east, north in zone.polygon + [zone.polygon[0]]:
                     latitude, longitude, _ = enu_to_llh(
@@ -310,7 +340,7 @@ class KeepoutServer(Node):
                         "x_length_m": zone.x_length,
                         "y_length_m": zone.y_length,
                         "yaw_deg": zone.yaw_deg,
-                        "style": {"color": "#8b2be2"},
+                        "style": {"color": color},
                     },
                     "geometry": {"type": "Polygon", "coordinates": [ring]},
                 })
@@ -326,7 +356,7 @@ class KeepoutServer(Node):
                             "lat": f"{zone.latitude:.8f}",
                             "lon": f"{zone.longitude:.8f}",
                         },
-                        "style": {"color": "#8b2be2"},
+                        "style": {"color": color},
                     },
                 })
         message = GeoJSON()
@@ -334,38 +364,83 @@ class KeepoutServer(Node):
         self._geojson_pub.publish(message)
 
     def _on_tracked_objects(self, msg: TrackedObjectArray) -> None:
-        """Publish confirmed friendly ENU tracks as GeoJSON points for Foxglove's map."""
-        features = []
+        """Publish track GeoJSON and refresh transient enemy keepout zones."""
+        friendly_features = []
+        enemy_features = []
+        next_enemy_zones: dict[str, KeepoutZone] = {}
         if self._datum is not None:
             for track in msg.objects:
-                if track.class_id != "Apache friendly" or not track.confirmed:
+                if not track.confirmed:
                     continue
+                if track.class_id == "Ka-52 Enemy":
+                    label = f"enemy_{track.id}"
+                    polygon = build_rectangle(
+                        center_x=track.x,
+                        center_y=track.y,
+                        x_length=self._enemy_zone_x_length,
+                        y_length=self._enemy_zone_y_length,
+                        yaw_deg=0.0,
+                    )
+                    latitude, longitude, _ = enu_to_llh(
+                        track.x, track.y, track.z,
+                        self._datum.latitude, self._datum.longitude, self._datum.altitude,
+                    )
+                    next_enemy_zones[label] = KeepoutZone(
+                        label=label,
+                        latitude=latitude,
+                        longitude=longitude,
+                        x_length=self._enemy_zone_x_length,
+                        y_length=self._enemy_zone_y_length,
+                        yaw_deg=0.0,
+                        polygon=polygon,
+                        points=_sample_zone(polygon),
+                    )
+                    geo_features = enemy_features
+                    label = f"Enemy sign {track.id}"
+                    color = "#ef4444"
+                elif track.class_id == "Apache friendly":
+                    geo_features = friendly_features
+                    label = f"Friendly sign {track.id}"
+                    color = "#06b6d4"
+                else:
+                    continue
+
                 latitude, longitude, _ = enu_to_llh(
-                    track.x,
-                    track.y,
-                    track.z,
-                    self._datum.latitude,
-                    self._datum.longitude,
-                    self._datum.altitude,
+                    track.x, track.y, track.z,
+                    self._datum.latitude, self._datum.longitude, self._datum.altitude,
                 )
-                features.append(
-                    {
+                geo_features.append({
                         "type": "Feature",
                         "geometry": {
                             "type": "Point",
                             "coordinates": [longitude, latitude],
                         },
                         "properties": {
-                            "name": f"Friendly sign {track.id}",
-                            "style": {"color": "#06b6d4"},
+                            "name": label,
+                            "style": {"color": color},
                         },
-                    }
-                )
-        message = GeoJSON()
-        message.geojson = json.dumps(
-            {"type": "FeatureCollection", "features": features}
+                    })
+
+        friendly_message = GeoJSON()
+        friendly_message.geojson = json.dumps(
+            {"type": "FeatureCollection", "features": friendly_features}
         )
-        self._friendly_geojson_pub.publish(message)
+        self._friendly_geojson_pub.publish(friendly_message)
+
+        enemy_message = GeoJSON()
+        enemy_message.geojson = json.dumps(
+            {"type": "FeatureCollection", "features": enemy_features}
+        )
+        self._enemy_geojson_pub.publish(enemy_message)
+
+        # These detection-derived zones are transient and never written to the
+        # persistent manual keepout snapshot. They are refreshed from each tracker update.
+        if next_enemy_zones != self._enemy_zones:
+            self._enemy_zones = next_enemy_zones
+            self._republish_active_zone()
+
+    def _all_zones(self) -> dict[str, KeepoutZone]:
+        return {**self._zones, **self._enemy_zones}
 
     def _publish_cached_obstacles(self) -> None:
         """Refresh cached static keepout points for Nav2's decaying voxel layer."""
@@ -412,6 +487,7 @@ class KeepoutServer(Node):
         marker_id: int = 0,
         namespace: str = "keepout_zone",
         marker_type: int = Marker.CUBE,
+        color: tuple[float, float, float] | None = None,
     ) -> Marker:
         marker = Marker()
         marker.header = self._header()
@@ -438,9 +514,10 @@ class KeepoutServer(Node):
             marker.pose.position.z = self._marker_height_m * 0.5
             marker.pose.orientation.z = math.sin(yaw_rad * 0.5)
             marker.pose.orientation.w = math.cos(yaw_rad * 0.5)
-            marker.color.r = 0.55
-            marker.color.g = 0.1
-            marker.color.b = 0.85
+            red, green, blue = color or (0.55, 0.1, 0.85)
+            marker.color.r = red
+            marker.color.g = green
+            marker.color.b = blue
             marker.color.a = self._marker_alpha
             marker.text = label
         return marker

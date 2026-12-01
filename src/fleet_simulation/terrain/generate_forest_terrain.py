@@ -16,8 +16,11 @@ TARGET_MIN_SPAWN_DISTANCE = 16.0
 TARGET_MIN_SEPARATION = 8.0
 TARGET_MARGIN = 5.0
 # Keep Ka-52 enemy 18 at the requested forest location (local ENU metres).
-FIXED_ENEMY_TARGETS_ENU = {18: (-10.86, -22.47)}
-FIXED_ENEMY_TARGET_YAWS = {18: 1.3560}
+# Repurpose friendly target slot 1 as a nearby enemy sign for perception/keepout testing.
+TEST_ENEMY_TARGET_INDEX = 1
+TEST_ENEMY_TARGET_ENU = (5.0, 0.0)
+FIXED_ENEMY_TARGETS_ENU = {TEST_ENEMY_TARGET_INDEX: TEST_ENEMY_TARGET_ENU, 18: (-10.86, -22.47)}
+FIXED_ENEMY_TARGET_YAWS = {TEST_ENEMY_TARGET_INDEX: np.pi, 18: 1.3560}
 
 PNG = "src/fleet_simulation/terrain/forest_ground_heightmap.png"
 OBJ = "src/fleet_simulation/terrain/forest_ground.obj"
@@ -141,9 +144,11 @@ def generate_forest_world_helicopter_targets(
         positions.append((float(x), float(y)))
 
     target_lines = [
-        "      <!-- 20 friendly and 20 enemy perception targets; positions/yaw use TARGET_SEED. -->"
+        "      <!-- Friendly/enemy perception targets; one friendly slot is an enemy test sign near spawn. -->"
     ]
     for index, (x, y) in enumerate(positions[:TARGET_COUNT_PER_TEAM], start=1):
+        if index == TEST_ENEMY_TARGET_INDEX:
+            continue
         yaw = rng_targets.uniform(-np.pi, np.pi)
         z = terrain_height_at(x, y, field) * HEIGHT + HELICOPTER_CLEARANCE
         target_lines.append(
@@ -159,7 +164,7 @@ def generate_forest_world_helicopter_targets(
             f"<pose>{x:.6f} {y:.6f} {z:.6f} 0 0 {yaw:.6f}</pose></include>"
         )
 
-    start_marker = "      <!-- 20 friendly and 20 enemy perception targets; positions/yaw use TARGET_SEED. -->"
+    start_marker = "      <!-- Friendly/enemy perception targets; one friendly slot is an enemy test sign near spawn. -->"
     start = text.find(start_marker)
     end = text.find("\n\n    </model>", start)
     if start < 0 or end < 0:

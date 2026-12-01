@@ -926,6 +926,8 @@ def keepout_server(unit: UnitContext, after: list[str]) -> Process:
             "marker_height_m": 2.0,
             "marker_alpha": 0.8,
             "publish_period_s": 0.2,
+            "enemy_zone_x_length": 4.0,
+            "enemy_zone_y_length": 4.0,
         },
         after=after,
         ready=NodeProbe(f"/{unit.namespace}/{KEEPOUT_SERVER}"),
