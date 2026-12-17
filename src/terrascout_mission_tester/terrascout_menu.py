@@ -29,7 +29,19 @@ MISSION_ROUTES = {
         'WP1', 'WP12', 'WP5', 'WP18', 'WP9', 'WP3', 'WP16', 'WP7', 'WP14', 'WP2',
         'WP20', 'WP11', 'WP4', 'WP17', 'WP8', 'WP19', 'WP6', 'WP13', 'WP10', 'WP15',
     ]),
-    '5': ('Västerås mission', ['Vasteras WP1', 'Vasteras WP2']),
+    '5': ('Västerås 1', ['Vasteras WP1', 'Vasteras WP2']),
+    '6': ('Västerås 2', [
+        'Vasteras 2 WP06-F', 'Vasteras 2 WP05-E', 'Vasteras 2 WP04-D',
+        'Vasteras 2 WP03-C', 'Vasteras 2 WP02-B', 'Vasteras 2 WP01-A',
+    ]),
+    '7': ('Västerås 3', [
+        'Vasteras 3 WP06-F', 'Vasteras 3 WP05-E', 'Vasteras 3 WP04-D',
+        'Vasteras 3 WP03-C', 'Vasteras 3 WP02-B', 'Vasteras 3 WP01-A',
+    ]),
+    '8': ('Västerås 326 P', [
+        'Vasteras 326 P WP06-F', 'Vasteras 326 P WP05-E', 'Vasteras 326 P WP04-D',
+        'Vasteras 326 P WP03-C', 'Vasteras 326 P WP02-B', 'Vasteras 326 P WP01-A',
+    ]),
 }
 
 
@@ -181,6 +193,108 @@ def add_waypoint(waypoints):
     mode = 'ordered' if choice == '1' else 'unordered'
     run_command(BASE + ['--add', f'--{mode}', selected[0][1]])
     print('Note: the add command publishes a topic; verify it was received in mission server logs.')
+
+
+def send_map_clicked_mission():
+    print('\nIn Foxglove, use the 3D panel Publish Point or Publish Pose tool.')
+    print('Repeat once per destination, then confirm the numbered markers are visible.')
+    print('  1. Send in click order')
+    print('  2. Reorder as unordered')
+    choice = input('Select [1] (Enter cancels): ').strip()
+    if choice not in ('1', '2'):
+        print('Cancelled.')
+        return
+    mode = 'ordered' if choice == '1' else 'unordered'
+    confirm = input(
+        f'Send the Foxglove-staged {mode} mission? This may move the robot. '
+        'Press 1 to confirm (Enter cancels): '
+    ).strip()
+    if confirm != '1':
+        print('Cancelled.')
+        return
+    service = f'/{NAMESPACE}/mission_waypoints/send_{mode}'
+    args = ['ros2', 'service', 'call', service, 'std_srvs/srv/Trigger', '{}']
+    try:
+        command = command_in_ros_environment(args)
+        print('\nRunning:', ' '.join(command))
+        result = subprocess.run(command, check=False, capture_output=True, text=True)
+        output = result.stdout + result.stderr
+        print(output, end='' if output.endswith('\n') else '\n')
+        if result.returncode != 0:
+            print('Could not call the map-click mission service.')
+        elif 'success=False' in output:
+            if 'no clicked waypoints collected' in output:
+                print(
+                    'No map-click waypoints reached the mission server. '
+                    'In the 3D panel, use Publish Point or Publish Pose; repeat for each '
+                    'destination and check that numbered waypoint markers appear before sending.'
+                )
+            else:
+                print('The mission server rejected the request; no mission was submitted.')
+        elif 'success=True' in output:
+            waypoint_match = re.search(r'WAYPOINTS_JSON=(\[\[.*?\]\])', output)
+            if waypoint_match:
+                try:
+                    coordinates = json.loads(waypoint_match.group(1))
+                    started = datetime.now(LOCAL_TIMEZONE)
+                    run_dir = RESULTS_DIR / f"mission_{started.strftime('%Y%m%d_%H%M%S')}"
+                    run_dir.mkdir(parents=True, exist_ok=False)
+                    route = {
+                        'mission_name': 'Foxglove map-click mission',
+                        'mission_preset': 'foxglove_clicks',
+                        'ordering_mode': mode,
+                        'final_destination_option': 'return_to_start',
+                        'waypoints': [
+                            {'name': f'Click {index}', 'coordinates': pair}
+                            for index, pair in enumerate(coordinates, start=1)
+                        ],
+                    }
+                    (run_dir / 'waypoints.json').write_text(
+                        json.dumps(route, indent=2) + '\n', encoding='utf-8'
+                    )
+                    metadata = {
+                        'bundle_created_at': started.isoformat(timespec='seconds'),
+                        'namespace': NAMESPACE,
+                        'mission_name': route['mission_name'],
+                        'mission_preset': route['mission_preset'],
+                        'ordering_mode': mode,
+                        'final_destination_option': 'return_to_start',
+                        'mission_client_status': 'submitted_unconfirmed',
+                        'mission_client_log': 'mission_client.log',
+                        'submission_response': output.strip(),
+                    }
+                    (run_dir / 'metadata.json').write_text(
+                        json.dumps(metadata, indent=2) + '\n', encoding='utf-8'
+                    )
+                    (run_dir / 'mission_client.log').write_text(
+                        output, encoding='utf-8'
+                    )
+                    print(f'Clicked waypoint bundle saved: {run_dir}')
+                except (ValueError, OSError) as exc:
+                    print(f'Could not save clicked waypoint bundle: {exc}')
+            else:
+                print('Waypoint coordinates were not returned by the mission server; no bundle was saved.')
+            print(
+                'The server accepted the request. This is not confirmation that the '
+                'mission action was accepted or completed; verify mission state in Foxglove.'
+            )
+        else:
+            print('Service response was inconclusive; verify mission state in Foxglove.')
+    except FileNotFoundError as exc:
+        print(f'Cannot run ROS command: {exc}. Start the stack with make up first.')
+    except KeyboardInterrupt:
+        print('\nCommand interrupted.')
+
+
+def clear_map_clicked_waypoints():
+    confirm = input(
+        'Clear staged Foxglove waypoint clicks? Enter 1 to confirm: '
+    ).strip()
+    if confirm != '1':
+        print('Cancelled.')
+        return
+    service = f'/{NAMESPACE}/mission_waypoints/clear'
+    run_command(['ros2', 'service', 'call', service, 'std_srvs/srv/Trigger', '{}'])
 
 
 def set_home(waypoints):
@@ -374,7 +488,8 @@ def main():
      7. Resume autonomy            8. Show test waypoints
      9. Suspend mission           10. Show mission state
     11. Keepout zone CRUD          12. Inject localization fault
-    13. Clear localization fault   0. Exit''')
+    13. Clear localization fault  14. Send Foxglove map clicks
+    15. Clear staged map clicks    0. Exit''')
         try:
             choice = input('Select: ').strip()
             if choice == '1':
@@ -406,6 +521,10 @@ def main():
                 set_localization_fault(True)
             elif choice == '13':
                 set_localization_fault(False)
+            elif choice == '14':
+                send_map_clicked_mission()
+            elif choice == '15':
+                clear_map_clicked_waypoints()
             elif choice == '0':
                 return 0
             else:

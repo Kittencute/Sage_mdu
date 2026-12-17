@@ -37,7 +37,7 @@
       "layers": {},
       "publish": {
         "type": "point",
-        "poseTopic": "/<robot_namespace>/goal_pose",
+        "poseTopic": "/<robot_namespace>/mission_waypoint_pose",
         "pointTopic": "/<robot_namespace>/clicked_point",
         "poseEstimateTopic": "/<robot_namespace>/initialpose",
         "poseEstimateXDeviation": 0.5,
@@ -80,7 +80,7 @@
       "layers": {},
       "publish": {
         "type": "point",
-        "poseTopic": "/<robot_namespace>/goal_pose",
+        "poseTopic": "/<robot_namespace>/mission_waypoint_pose",
         "pointTopic": "/<robot_namespace>/clicked_point",
         "poseEstimateTopic": "/<robot_namespace>/initialpose",
         "poseEstimateXDeviation": 0.5,
@@ -292,7 +292,7 @@
       },
       "publish": {
         "type": "pose",
-        "poseTopic": "/<robot_namespace>/goal_pose",
+        "poseTopic": "/<robot_namespace>/mission_waypoint_pose",
         "pointTopic": "/<robot_namespace>/clicked_point",
         "poseEstimateTopic": "/<robot_namespace>/initialpose",
         "poseEstimateXDeviation": 0.5,

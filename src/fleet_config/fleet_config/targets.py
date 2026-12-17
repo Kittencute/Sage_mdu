@@ -50,7 +50,7 @@ TARGETS: dict[str, Target] = {
     "sim-elevation-pc": replace(
         SIM,
         deployment="elevation-pc",
-        gui_enabled=False,
+        gui_enabled=True,
         topology=Topology(uplink_address="10.132.135.87", uplink_interface="eno1"),
         features=Features(recording_enabled=False),
     ),

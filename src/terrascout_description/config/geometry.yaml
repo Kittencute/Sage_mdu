@@ -3,7 +3,7 @@ outline:
   length: 0.98
   width: 0.97
 body:
-  length: 0.6 # Length of what?
+  length: 0.98 # Length of what?
   width: 0.96
   height: 0.25
 wheel:

@@ -61,7 +61,7 @@ class Instance:
 
     @property
     def domain_id(self) -> int:
-        return 133
+        return 135
 
     @property
     def fleet_router_tcp_port(self) -> int:

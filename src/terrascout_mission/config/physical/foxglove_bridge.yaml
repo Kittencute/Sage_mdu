@@ -98,6 +98,7 @@
     - ^/<robot_namespace>/front_depth/points$
     client_topic_whitelist:
     - ^/<robot_namespace>/clicked_point$
+    - ^/<robot_namespace>/mission_waypoint_pose$
     - ^/<robot_namespace>/cmd_vel_teleop$
     - ^/<robot_namespace>/estop$
     - ^/<robot_namespace>/goal_pose$

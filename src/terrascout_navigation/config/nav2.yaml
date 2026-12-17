@@ -61,7 +61,7 @@
       pointcloud:
         # Match the segmentation obstacle band relative to base_footprint.
         max_height: 0.95
-        min_height: 0.1
+        min_height: 0.3
         # Simulation logs show point-cloud timestamp gaps of 0.30–0.47 s;
         # tolerate brief jitter but still stop if the source is stale >0.6 s.
         source_timeout: 0.6
